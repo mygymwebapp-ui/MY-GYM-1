@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // No-server mode. Change the e-mail below if you use a different admin e-mail.
+    function isAdmin() { return request.auth != null && request.auth.token.email == 'mygymwebapp@gmail.com'; }
+    function hasSid() { return request.auth != null && exists(/databases/$(database)/documents/uids/$(request.auth.uid)); }
+    function mySid() { return get(/databases/$(database)/documents/uids/$(request.auth.uid)).data.sid; }
+    match /students/{id}  { allow read: if isAdmin() || (hasSid() && mySid() == id); allow write: if isAdmin(); }
+    match /payments/{id}  { allow read: if isAdmin() || (hasSid() && resource.data.student_id == mySid()); allow write: if isAdmin(); }
+    match /notifs/{id}    { allow read: if isAdmin() || (hasSid() && (resource.data.student_id == null || resource.data.student_id == mySid())); allow write: if isAdmin(); }
+    match /plans/{id}     { allow read: if request.auth != null; allow write: if isAdmin(); }
+    match /services/{id}  { allow read: if request.auth != null; allow write: if isAdmin(); }
+    match /uids/{id}      { allow read: if request.auth != null && request.auth.uid == id; allow write: if isAdmin(); }
+    match /{doc=**}       { allow read, write: if isAdmin(); }
+  }
+}
