@@ -57,7 +57,7 @@ window.serverlessApi=async function(p,m,b){b=b||{};const[a,id]=p.split('/');
  if(p=='login')return await login(b);
  if(a=='me'){const sid=await mySid();
   if(!id){const s=(await C('students').doc(sid).get()).data();return dec({id:sid,...s},await list('payments',c=>c.where('student_id','==',sid)))}
-  if(id=='payments')return(await withNames(await list('payments',c=>c.where('student_id','==',sid)))).sort(byTs);
+  if(id=='payments'){const me=(await C('students').doc(sid).get()).data()||{},pp=await list('payments',c=>c.where('student_id','==',sid));return pp.map(x=>({...x,student_name:me.name||null})).sort(byTs)}
   if(id=='notifications'){const x=[...await list('notifs',c=>c.where('student_id','==',null)),...await list('notifs',c=>c.where('student_id','==',sid))];return x.sort(byTs)}}
  if((a=='plans'||a=='services')&&m=='GET'){await ready;if(!auth.currentUser)throw Error('Please log in');return await list(a)}
  await needAdmin();
