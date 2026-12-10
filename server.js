@@ -12,7 +12,8 @@ async function init(){
   for(const[name,description,price]of[['Cardio','Treadmills, cycles',0],['Weight Training','Free weights & machines',0],['Personal Trainer','One-to-one coaching',1500]])await C('services').add({name,description,price,enabled:1})}}
 const app=express();
 app.use((q,r,n)=>{r.set({'Access-Control-Allow-Origin':process.env.ALLOWED_ORIGIN||'*','Access-Control-Allow-Headers':'Content-Type, Authorization','Access-Control-Allow-Methods':'GET,POST,PUT,DELETE,OPTIONS'});if(q.method==='OPTIONS')return r.sendStatus(204);n()});
-app.use(express.json());app.use(express.static('public'));
+app.use(express.json());const WEB=['index.html','backend.js','api-config.js','firebase-config.js','manifest.json','logo.png','logo-192.png'];
+app.get('/',(q,r)=>r.sendFile(__dirname+'/index.html'));WEB.forEach(f=>app.get('/'+f,(q,r)=>r.sendFile(__dirname+'/'+f)));
 const wrap=f=>(q,r)=>f(q,r).catch(e=>{console.error(e);r.status(400).json({error:e.message})});
 const auth=role=>(q,r,n)=>{try{const t=jwt.verify((q.headers.authorization||'').slice(7),SECRET);if(role&&t.role!==role)return r.status(403).json({error:'Forbidden'});q.u=t;n()}catch{r.status(401).json({error:'Please log in'})}};
 const A=auth('admin'),S=auth('student'),sign=o=>jwt.sign(o,SECRET,{expiresIn:'12h'});

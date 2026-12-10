@@ -33,15 +33,27 @@ const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>
 let tok=sessionStorage.t,role=sessionStorage.r,view='dash',D={};
 const toast=(m,e)=>{const t=$('#toast');t.textContent=m;t.style.cssText='display:block;background:'+(e?'#b71c1c':'#1b5e20');setTimeout(()=>t.style.display='none',3000)};
 function apiBase(){let b=(window.API_BASE||'').trim();if(/^https?:/.test(b))return b.replace(/\/$/,'');
- if(/github\.io$/.test(location.hostname)){try{b=localStorage.getItem('mygym_api')||''}catch{}
-  if(!b){b=(prompt('Enter your MY GYM server address (Cloud Run URL, e.g. https://mygym-xxxx.run.app):')||'').trim().replace(/\/$/,'');if(!/^https?:\/\//.test(b))throw Error('Server address is required');try{localStorage.setItem('mygym_api',b)}catch{}}
-  return b}return''}
-async function api(p,m='GET',b){if(window.SERVERLESS){return window.serverlessApi(p,m,b)}const r=await fetch(apiBase()+'/api/'+p,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:b?JSON.stringify(b):undefined});let j;try{j=await r.json()}catch{try{localStorage.removeItem('mygym_api')}catch{}throw Error('Cannot reach the server. Check the server address and try again.')}if(r.status==401&&tok)logout();if(!r.ok)throw Error(j.error||'Error');return j}
+ try{b=localStorage.getItem('mygym_api')||''}catch{b=''}return/^https?:/.test(b)?b.replace(/\/$/,''):''}
+const needSetup=()=>!window.SERVERLESS&&/github\.io$/.test(location.hostname)&&!apiBase();
+async function api(p,m='GET',b){if(window.SERVERLESS){return window.serverlessApi(p,m,b)}if(needSetup()){setup();throw Error('Setup required')}const r=await fetch(apiBase()+'/api/'+p,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:b?JSON.stringify(b):undefined});let j;try{j=await r.json()}catch{try{localStorage.removeItem('mygym_api')}catch{}throw Error('Cannot reach the server. Check the server address and try again.')}if(r.status==401&&tok)logout();if(!r.ok)throw Error(j.error||'Error');return j}
 const run=async f=>{try{await f()}catch(e){toast(e.message,1)}};
 const logout=()=>{try{window.SERVERLESS&&firebase.auth().signOut()}catch{}sessionStorage.clear();tok=role=null;login()};
 setTimeout(()=>{$('#splash').style.opacity=0;setTimeout(()=>$('#splash').remove(),600)},2600);
-function login(m='admin'){$('#app').innerHTML=`<div class="login"><img src="logo.png"><div class="tabs"><button class="${m=='admin'?'on':''}" onclick="login('admin')">Admin Login</button><button class="${m!='admin'?'on':''}" onclick="login('student')">Student Login</button></div>
-<label>${m=='admin'?'Username or Phone':'Registered Phone Number'}</label><input id="li"><label>Password</label><input id="lp" type="password" onkeydown="event.key=='Enter'&&go('${m}')"><div class="row"><button onclick="go('${m}')">Login</button></div></div>`}
+function setup(){$('#app').innerHTML=`<div class="login" style="text-align:left"><img src="logo.png" style="display:block;margin:0 auto"><h3 style="text-align:center;margin:10px 0 4px">One-time Setup</h3>
+<p style="color:#c0c4cc;font-size:13px;margin:0 0 10px">Connect this app to your Firebase project (free, no server needed). Paste the Firebase config from Firebase Console &rarr; Project settings &rarr; General &rarr; Your apps &rarr; Config.</p>
+<textarea id="fbc" rows="9" placeholder='const firebaseConfig = {&#10;  apiKey: "...",&#10;  authDomain: "...",&#10;  projectId: "...",&#10;  storageBucket: "...",&#10;  messagingSenderId: "...",&#10;  appId: "..."&#10;};' style="width:100%;font-size:12px;font-family:monospace"></textarea>
+<div class="row"><button onclick="saveFb()">Save &amp; Continue</button></div>
+<p style="color:#888;font-size:12px;text-align:center;margin:14px 0 4px">Using a Cloud Run server instead?</p>
+<input id="srv" placeholder="https://mygym-xxxx.run.app"><div class="row"><button class="g" onclick="saveSrv()">Use this server</button></div></div>`}
+function saveFb(){const t=$('#fbc').value,g=k=>(t.match(new RegExp(k+'\\s*[:=]\\s*["\\x27]([^"\\x27]+)["\\x27]'))||[])[1],c={};
+ for(const k of['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId'])c[k]=g(k);
+ if(!c.apiKey||!c.projectId||!c.appId||!c.messagingSenderId)return toast('Config incomplete: apiKey, projectId, messagingSenderId and appId are required',1);
+ try{localStorage.setItem('mygym_fb',JSON.stringify(c))}catch{return toast('Browser storage is blocked',1)}location.reload()}
+function saveSrv(){const u=$('#srv').value.trim().replace(/\/$/,'');if(!/^https:\/\/[^\s/]+\.[^\s]+$/.test(u))return toast('Enter a valid https:// server address',1);
+ try{localStorage.setItem('mygym_api',u)}catch{return toast('Browser storage is blocked',1)}location.reload()}
+function resetSetup(){if(!confirm('Clear the saved setup and enter it again?'))return;try{localStorage.removeItem('mygym_fb');localStorage.removeItem('mygym_api')}catch{}sessionStorage.clear();location.reload()}
+function login(m='admin'){if(needSetup())return setup();$('#app').innerHTML=`<div class="login"><img src="logo.png"><div class="tabs"><button class="${m=='admin'?'on':''}" onclick="login('admin')">Admin Login</button><button class="${m!='admin'?'on':''}" onclick="login('student')">Student Login</button></div>
+<label>${m=='admin'?'Username or Phone':'Registered Phone Number'}</label><input id="li"><label>Password</label><input id="lp" type="password" onkeydown="event.key=='Enter'&&go('${m}')"><div class="row"><button onclick="go('${m}')">Login</button></div><p style="margin:14px 0 0"><a href="#" onclick="resetSetup();return false" style="color:#888;font-size:12px">Change setup</a></p></div>`}
 const go=m=>run(async()=>{const r=await api('login','POST',{role:m,id:$('#li').value.trim(),password:$('#lp').value});tok=sessionStorage.t=r.token;role=sessionStorage.r=r.role;view='dash';shell()});
 const NAV={admin:[['dash','Dashboard'],['adm','New Admission'],['stu','All Students'],['svc','Plans & Services'],['pay','Payments'],['not','Notifications'],['about','About Developer']],
 student:[['dash','Dashboard'],['prof','My Profile'],['mem','My Membership'],['svc','Gym Services'],['adm','Admission Details'],['pay','Payment History'],['not','Notifications'],['about','About Developer']]};
